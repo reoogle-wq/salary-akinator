@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>年収アキネーター</title>
+<style>
+body{font-family:sans-serif;max-width:640px;margin:2em auto;padding:0 1em;background:#111;color:#eee}
+h1{text-align:center}
+#lamp{font-size:4em;text-align:center}
+#q{font-size:1.4em;min-height:3em;text-align:center;margin:1em 0}
+.btns{display:flex;flex-wrap:wrap;gap:.5em;justify-content:center}
+button{font-size:1em;padding:.6em 1.2em;border-radius:2em;border:1px solid #888;background:#222;color:#eee;cursor:pointer}
+button:hover{background:#444}
+#bar{height:8px;background:#333;border-radius:4px;margin:1em 0}
+#fill{height:100%;background:#f5c542;border-radius:4px;width:0%}
+#result{text-align:center;font-size:1.3em}
+.small{color:#999;font-size:.85em;text-align:center}
+</style>
+</head>
+<body>
+<h1>年収アキネーター</h1>
+<div id="lamp">🧞</div>
+<p class="small">人物を1人思い浮かべてください。その人の年収を当てます。<br>質問は最大25問。細かいことを聞きますが仕様です。</p>
+<div id="bar"><div id="fill"></div></div>
+<div id="q">「はじめる」を押してください</div>
+<div class="btns" id="btns"><button onclick="start()">はじめる</button></div>
+<div id="result"></div>
+<script src="questions.js"></script>
+<script>
+const BANDS=["300万円未満","300〜400万円","400〜500万円","500〜600万円","600〜800万円","800〜1,000万円","1,000〜1,500万円","1,500万円以上"];
+let scores, asked, current;
+function start(){scores=new Array(8).fill(0);asked=new Set();next();}
+function entropy(s){const t=s.reduce((a,b)=>a+Math.exp(b),0);let e=0;for(const v of s){const p=Math.exp(v)/t;if(p>0)e-=p*Math.log2(p);}return e;}
+function pickNext(){
+  let best=null,bestGain=-1;
+  for(const q of QUESTIONS){
+    if(asked.has(q.id))continue;
+    // 「はい」と答えた場合のエントロピー減少を情報利得の近似とする
+    const s2=scores.map((v,i)=>v+q.w[i]*0.15);
+    const gain=entropy(scores)-entropy(s2);
+    if(gain>bestGain){bestGain=gain;best=q;}
+  }
+  return best;
+}
+function probs(){const t=scores.reduce((a,b)=>a+Math.exp(b),0);return scores.map(v=>Math.exp(v)/t);}
+function next(){
+  const p=probs(), max=Math.max(...p);
+  document.getElementById('fill').style.width=Math.min(100,asked.size/25*100)+'%';
+  if(asked.size>=25||(asked.size>=12&&max>0.55)){finish();return;}
+  current=pickNext(); if(!current){finish();return;}
+  document.getElementById('q').textContent=`Q${asked.size+1}. その人は…${current.t}？`;
+  document.getElementById('btns').innerHTML=
+   [['はい',1],['たぶんはい',0.5],['わからない',0],['たぶんいいえ',-0.5],['いいえ',-1]]
+   .map(([l,v])=>`<button onclick="answer(${v})">${l}</button>`).join('');
+}
+function answer(v){
+  asked.add(current.id);
+  if(v!==0){scores=scores.map((s,i)=>s+current.w[i]*0.15*v*(v<0?0.7:1));}
+  next();
+}
+function finish(){
+  const p=probs();const order=p.map((v,i)=>[v,i]).sort((a,b)=>b[0]-a[0]);
+  const [top,ti]=order[0],[second,si]=order[1];
+  document.getElementById('q').textContent='わかりました。その人の年収は…';
+  document.getElementById('btns').innerHTML='<button onclick="start()">もう一度</button>';
+  document.getElementById('result').innerHTML=
+   `<p style="font-size:1.6em">💰 ${BANDS[ti]}</p>`+
+   `<p>自信度 ${(top*100).toFixed(0)}%（次点：${BANDS[si]} ${(second*100).toFixed(0)}%）</p>`+
+   `<p class="small">回答 ${asked.size} 問から推定。統計的な当てずっぽうであり、本人の年収を保証しません。</p>`;
+}
+</script>
+</body>
+</html>
